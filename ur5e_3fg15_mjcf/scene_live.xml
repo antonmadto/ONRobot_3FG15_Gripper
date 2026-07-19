@@ -1,0 +1,46 @@
+<!-- scene_live.xml — render-only scene for the live dashboard.
+     NEW FILE: includes the verified ur5e_3fg15.xml verbatim (never edit that
+     one without re-running verify.py). Adds:
+       - a "femto" fixed camera carrying the REAL Femtobolt RGB intrinsics
+         (1920x1080, fx=1127.09 fy=1126.30, principal offset from center);
+         its pose is overwritten at runtime by the dashboard (hand-eye TBD)
+       - a wooden table block under the robot (visual only, no collisions)
+         so the sim view resembles the real bench; floor drops to -0.75 m.
+     offwidth/offheight sized for native 1080p offscreen rendering. -->
+<mujoco model="ur5e_3fg15 live scene">
+  <include file="ur5e_3fg15.xml"/>
+
+  <statistic center="0.3 0 0.4" extent="1.0"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.1 0.1 0.1" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="120" elevation="-20" offwidth="1920" offheight="1080"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
+      markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+    <material name="tabletop" rgba="0.72 0.53 0.30 1"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" pos="0 0 -0.75" type="plane" material="groundplane"/>
+    <!-- sized from the 2026-07-16 calibration touches: ball positions span
+         X -0.32..-0.82, Y -0.12..+0.44 (robot frame), all on the -X side -->
+    <geom name="table_visual" type="box" size="0.65 0.65 0.375" pos="-0.35 0.05 -0.400"
+          material="tabletop" contype="0" conaffinity="0" group="1"/>
+    <camera name="femto" mode="fixed" pos="1.1 -0.9 0.55" xyaxes="1 0 0 0 0 1"
+            resolution="1920 1080" focalpixel="1127.09 1126.30"
+            principalpixel="1.46 8.17" sensorsize="0.00768 0.00432"/>
+    <!-- live-tracked 42 mm red ball: position driven by the dashboard from the
+         real camera (calibrated ray x table plane); visual only, no collision -->
+    <body name="tracked_ball" mocap="true" pos="-0.4 0.0 -0.004">
+      <geom name="ball_visual" type="sphere" size="0.021" rgba="0.85 0.08 0.08 1"
+            contype="0" conaffinity="0" group="1"/>
+    </body>
+  </worldbody>
+</mujoco>

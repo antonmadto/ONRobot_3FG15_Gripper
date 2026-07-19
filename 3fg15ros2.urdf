@@ -1,0 +1,115 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="3fg15ros2">
+    <!-- Mounting frame. Attach this link to UR16e tool0 with an identity
+         fixed joint (or translation-only if you have a coupling plate). The
+         -pi/2 rotation about X aligns the gripper's -Y (finger reach
+         direction) with the flange's +Z. -->
+    <link name="tool_mount" />
+    <joint name="tool_mount_to_base" type="fixed">
+        <origin xyz="0.0 0.0 0.0" rpy="-1.5707963267948966 0.0 0.0" />
+        <parent link="tool_mount" />
+        <child link="base_link" />
+    </joint>
+    <link name="base_link">
+        <inertial>
+            <origin xyz="8.997033159619101e-05 -0.06165137175583669 -0.00029521500633634354" rpy="0.0 0.0 0.0" />
+            <mass value="1.3906921537195671" />
+            <inertia ixx="0.0021213963086664156" iyy="0.0011320454137721725" izz="0.0020886717327245263" ixy="-6.78905696849479e-06" iyz="2.2518932557264223e-05" ixz="5.770856076827293e-07" />
+        </inertial>
+        <visual name="base_link_visual">
+            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/base_linkg-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="base_link_collision">
+            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/base_linkg-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="finger_link1">
+        <inertial>
+            <origin xyz="-0.02163419004998282 -7.600814087004368e-07 0.019022588768465683" rpy="0.0 -0.0 0.0" />
+            <mass value="0.03495026090159447" />
+            <inertia ixx="1.4525690830974715e-05" iyy="2.8733365581740523e-05" izz="1.7763245009482157e-05" ixy="5.591264849324797e-10" iyz="-4.107043413236686e-10" ixz="1.2254860033397317e-05" />
+        </inertial>
+        <visual name="finger_link1_visual">
+            <origin xyz="1.7763568394002505e-17 -2.6645352591003756e-16 -0.005600000000000058" rpy="-1.5707963267948966 -8.604228440844977e-15 0.0" />
+            <geometry>
+                <mesh filename="meshes/finger_link1-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="finger_link1_collision">
+            <origin xyz="1.7763568394002505e-17 -2.6645352591003756e-16 -0.005600000000000058" rpy="-1.5707963267948966 -8.604228440844977e-15 0.0" />
+            <geometry>
+                <mesh filename="meshes/finger_link1-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="finger_link2">
+        <inertial>
+            <origin xyz="0.010816059799648508 -0.018736357952034207 0.01902258876846604" rpy="0.0 -0.0 0.0" />
+            <mass value="0.03495026090159447" />
+            <inertia ixx="2.518304314117945e-05" iyy="1.807601327153557e-05" izz="1.7763245009481845e-05" ixy="6.151181786982497e-06" iyz="1.0613779224232124e-05" ixz="-6.1261150157412636e-06" />
+        </inertial>
+        <visual name="finger_link2_visual">
+            <origin xyz="1.1102230246251566e-17 -2.113533308367721e-09 -0.005599999999999951" rpy="-1.5707963267948966 -3.061257468444794e-17 2.09430471558848" />
+            <geometry>
+                <mesh filename="meshes/finger_link1-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="finger_link2_collision">
+            <origin xyz="1.1102230246251566e-17 -2.113533308367721e-09 -0.005599999999999951" rpy="-1.5707963267948966 -3.061257468444794e-17 2.09430471558848" />
+            <geometry>
+                <mesh filename="meshes/finger_link1-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="finger_link3">
+        <inertial>
+            <origin xyz="0.010816305049208505 0.018736216373061606 0.01902258876846604" rpy="0.0 -0.0 0.0" />
+            <mass value="0.03495026090159447" />
+            <inertia ixx="2.5181049185463308e-05" iyy="1.8078007227251714e-05" izz="1.7763245009481805e-05" ixy="-6.152333256861104e-06" iyz="-1.0612857838129862e-05" ixz="-6.127711082816928e-06" />
+        </inertial>
+        <visual name="finger_link3_visual">
+            <origin xyz="-1.176836406102666e-16 2.113532997505274e-09 -0.005599999999999951" rpy="-1.5707963267948968 -3.06158903590811e-17 -2.0943880718244996" />
+            <geometry>
+                <mesh filename="meshes/finger_link1-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="finger_link3_collision">
+            <origin xyz="-1.176836406102666e-16 2.113532997505274e-09 -0.005599999999999951" rpy="-1.5707963267948968 -3.06158903590811e-17 -2.0943880718244996" />
+            <geometry>
+                <mesh filename="meshes/finger_link1-v1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <joint name="base_to_finger1" type="revolute">
+        <origin xyz="-0.03 -0.11105000000000001 0.0" rpy="1.5707963267948966 -0.0 0.0" />
+        <parent link="base_link" />
+        <child link="finger_link1" />
+        <axis xyz="0.0 0.0 1.0" />
+        <limit lower="-2.792527" upper="0.0" effort="20" velocity="3.14" />
+        <dynamics damping="0.1" friction="0.01" />
+    </joint>
+    <joint name="base_to_finger2" type="revolute">
+        <origin xyz="0.015 -0.11105000000000001 -0.02598076" rpy="1.5707963267948966 -0.0 0.0" />
+        <parent link="base_link" />
+        <child link="finger_link2" />
+        <axis xyz="0.0 0.0 1.0" />
+        <limit lower="-2.792527" upper="0.0" effort="20" velocity="3.14" />
+        <dynamics damping="0.1" friction="0.01" />
+        <mimic joint="base_to_finger1" multiplier="1.0" offset="0.0" />
+    </joint>
+    <joint name="base_to_finger3" type="revolute">
+        <origin xyz="0.015 -0.11105000000000001 0.02598076" rpy="1.5707963267948966 -0.0 0.0" />
+        <parent link="base_link" />
+        <child link="finger_link3" />
+        <axis xyz="0.0 0.0 1.0" />
+        <limit lower="-2.792527" upper="0.0" effort="20" velocity="3.14" />
+        <dynamics damping="0.1" friction="0.01" />
+        <mimic joint="base_to_finger1" multiplier="1.0" offset="0.0" />
+    </joint>
+</robot>

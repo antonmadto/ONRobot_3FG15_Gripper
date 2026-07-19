@@ -1,0 +1,530 @@
+<mujoco model="ur5e_3fg15">
+  <!-- =====================================================================
+       Universal Robots UR5e + OnRobot 3FG15 three-finger gripper.
+
+       Arm      : mujoco_menagerie/universal_robots_ur5e (commit 71f066ad),
+                  bodies/inertials/actuators kept verbatim.
+       Gripper  : hand-converted from 3fg15ros2.urdf (calibrated source of
+                  truth).  URDF <mimic> is reproduced with MuJoCo <equality>
+                  joint constraints, since MuJoCo has no mimic.
+
+       Sign convention (from the URDF - verified, do not "fix"):
+         base_to_finger1 = 0        -> fully OPEN
+         base_to_finger1 = -2.7925  -> fully CLOSED
+       ===================================================================== -->
+
+  <compiler angle="radian" meshdir="assets" autolimits="true"/>
+
+  <!-- impratio="100" is REQUIRED for grasping.  MuJoCo's friction constraints
+       are SOFT: a contact the solver considers STUCK still leaks tangential
+       velocity v = R*f, where the regularisation R shrinks as impratio grows.
+       At the default impratio=1 a held object creeps out at CONSTANT velocity
+       (never decelerating) even though every contact sits at only ~6% of its
+       friction cone - nominally stuck, not sliding.  Measured creep on a 1 kg
+       cylinder in a static hold with the arm pinned obeys an exact inverse law:
+            impratio      1        5       10       30      100
+            creep mm/s  0.732   0.1463   0.0732   0.0244   0.0072
+            creep*ip     0.73     0.73     0.73     0.73     0.72
+       The law is INDEPENDENT of the friction coefficient (identical creep at
+       mu = 1.0/1.5/2.0), which is why this is fixed in the SOLVER and NOT by
+       inventing sticky pads - raising mu was measured to HURT, not help.  At
+       impratio=1 the object is ejected in ~30 s.  Solver iterations make no
+       difference (identical to 4 dp at 100/200/400), so this is not masking a
+       convergence failure.
+
+       impratio>1 is universal Menagerie practice for manipulation: 2f85,
+       shadow_hand, allegro, aloha and tidybot use 10; leap_hand uses 100.
+       Those all pair it with cone="elliptic", and so do we.
+
+       CONE = ELLIPTIC (round 4).  Round 3 shipped the default pyramidal cone
+       and justified it by claiming elliptic "destroys the round-2 radial-normal
+       invariant".  Both halves of that justification were wrong:
+
+       1. The NUMBERS were overstated.  R3 quoted "mean |n.axis| 0.002 -> 0.49,
+          contacts 3 -> 15".  Re-measured over 12 objects at 1 kg: elliptic's
+          suite mean |n.axis| is 0.2168, not 0.49; 0.49 is near the WORST single
+          object (0.6836, cyl40).  6 of 12 objects break |n.axis| < 0.05, not
+          all of them; 6 (every sphere, box30, cyl60) stay at 0.003-0.035.
+       2. The PRECEDENT was bogus.  R3 cited anymal_c_mjx.xml and go2_mjx.xml
+          for pyramidal+impratio=100.  Both are MJX/GPU configs with
+          iterations=1.  Read first-hand from upstream Menagerie in round 4,
+          the CPU siblings sitting in those SAME directories (anymal_c.xml and
+          go2.xml) both use cone="elliptic" impratio="100", i.e. exactly
+          what this file now ships.  leap_hand (L/R) is the direct manipulation
+          precedent for elliptic+impratio=100; 2f85, shadow_hand, allegro and
+          aloha all use elliptic+impratio=10.  The ONLY Menagerie models with a
+          pyramidal cone at impratio=100 are MJX configs tuned for iterations=1.
+
+       And the invariant was never the goal: it was a PROXY for "the finger is
+       not ejecting the object".  The real 3FG15 is a HOOK - objects are MEANT
+       to seat into it and gain form closure; that is why the real device holds
+       15 kg on ~240 N of grip.  What matters is the OUTCOME, and pyramidal
+       loses on every outcome that matters:
+
+         metric (measured, round 4)              pyramidal@100   elliptic@100
+         realistic 3-leg pick-and-place, 48 runs      17/48          37/48
+           of which boxes                              5/16          14/16
+         static hold 1 kg to failure, 6 objects   5/6 drop        5/6 held
+                                                  (324-1514 s)     (>1800 s)
+         cylinder dia x closure-ramp grid, 96      14 ejected      3 ejected
+         7.5 kg on the trajectory                     1/12           6/12
+
+       Elliptic's axial contacts are NOT round 1's pathology.  Round 1's axial
+       contacts sat 17.3 mm (force-weighted) from the nearest real triangle of
+       finger_link1-v1.stl - on a facet invented by hulling the hook.  Elliptic
+       on the decomposition contacts real material: force-weighted distance to
+       the source STL is 0.162 mm mean / 0.447 mm max, which is BETTER than
+       pyramidal's own 0.272 mm.  Fingers still stall, and 12/12 objects are
+       retained where the R1 hull retains 6/12.  See README section "Cone". -->
+  <option integrator="implicitfast" impratio="100" cone="elliptic"/>
+
+  <default>
+    <!-- - UR5e (from Menagerie, unmodified) - -->
+    <default class="ur5e">
+      <material specular="0.5" shininess="0.25"/>
+      <joint axis="0 1 0" range="-6.28319 6.28319" armature="0.1"/>
+      <general gaintype="fixed" biastype="affine" ctrlrange="-6.2831 6.2831" gainprm="2000" biasprm="0 -2000 -400"
+        forcerange="-150 150"/>
+      <default class="size3">
+        <default class="size3_limited">
+          <joint range="-3.1415 3.1415"/>
+          <general ctrlrange="-3.1415 3.1415"/>
+        </default>
+      </default>
+      <default class="size1">
+        <general gainprm="500" biasprm="0 -500 -100" forcerange="-28 28"/>
+      </default>
+      <default class="visual">
+        <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+      </default>
+      <default class="collision">
+        <geom type="capsule" group="3"/>
+        <default class="eef_collision">
+          <geom type="cylinder"/>
+        </default>
+      </default>
+      <site size="0.001" rgba="0.5 0.5 0.5 0.3" group="4"/>
+    </default>
+
+    <!-- - 3FG15 gripper - -->
+    <default class="3fg15">
+      <material specular="0.3" shininess="0.2"/>
+      <!-- URDF: axis z, limit lower=-2.792527 upper=0, damping 0.1, friction 0.01 -->
+      <joint axis="0 0 1" range="-2.792527 0" damping="0.1" frictionloss="0.01" armature="0.001"/>
+      <default class="3fg15_visual">
+        <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+      </default>
+      <!-- condim="4" adds TORSIONAL friction.  With condim=3 the pads cannot
+           resist twist about the contact normal AT ALL, and a grasped object
+           was measured spinning up to 35 deg and walking out radially.
+           MuJoCo's point contact is an idealisation of a finite pad patch;
+           torsional friction is what represents that patch.  condim=6 (rolling)
+           measured no better, and rolling resistance is not justified for these
+           pads, so it is not used.
+
+           friction: sliding 1.0 is UNCHANGED (steel/rubber pad; robotiq_2f85's
+           rubber pads use 0.6-0.7, so 1.0 is already the generous end).
+           Raising it was measured to HURT, not help - at impratio=30/condim=4
+           the grasp held at mu=1.0 and FAILED at mu=2.0 - and creep is flat in
+           mu, so friction is not the lever here.
+
+           Torsional/rolling move to MuJoCo's defaults 0.005/0.0001.  The
+           previous 0.05/0.001 were INERT under condim=3 and so had never been
+           justified; condim=4 makes torsional live.  MuJoCo's torsional
+           coefficient has units of LENGTH (mu_t ~ (2/3)*mu*a for a patch of
+           radius a), so 0.05 would claim a ~75 mm contact patch on a ~15 mm
+           pad.  0.005 is a plausible ~7 mm patch.  Checked that this choice
+           does not silently carry the result: at mu_t=0.005 a held 1 kg
+           cylinder shows only 0.38 deg of TILT.  (Its 6.5 deg of spin about its
+           own symmetry axis is a non-event for a body of revolution; a naive
+           total-rotation metric conflates the two and wrongly condemns it.)
+
+           solimp dmax 0.95 -> 0.99 stiffens the constraint impedance.  Since
+           the soft-constraint drift is v = R*f with R ~ (1-imp)/imp, this is a
+           second, independent lever on creep alongside impratio, and is worth
+           a further ~2x here (1 kg cylinder: 0.028 -> 0.014 mm/s).  Same value
+           robotiq_2f85 puts on its pads.
+
+           solref is deliberately LEFT AT THE DEFAULT 0.02.  robotiq_2f85 also
+           stiffens solref to "0.004 1", but that is only 2x this model's
+           0.002 s timestep - exactly on MuJoCo's timeconst >= 2*timestep
+           limit - and it was measured to buy nothing on creep (0.0072 vs
+           0.0071: solref sets the constraint's reference acceleration, not R,
+           so it is not the creep lever) while driving grip force 145 N -> 661 N.
+
+           priority="1" is load-bearing, not decoration: without it MuJoCo MIXES
+           solimp between the two geoms, so an ordinary user object carrying the
+           default solimp would average the pad's 0.99 back down and silently
+           dilute the fix.  priority makes the pad authoritative. -->
+      <default class="3fg15_collision">
+        <geom group="3" condim="4" friction="1.0 0.005 0.0001" priority="1"
+          solimp="0.95 0.99 0.001"/>
+      </default>
+      <site size="0.002" rgba="1 0 0 0.6" group="4"/>
+    </default>
+  </default>
+
+  <asset>
+    <material class="ur5e" name="black" rgba="0.033 0.033 0.033 1"/>
+    <material class="ur5e" name="jointgray" rgba="0.278 0.278 0.278 1"/>
+    <material class="ur5e" name="linkgray" rgba="0.82 0.82 0.82 1"/>
+    <material class="ur5e" name="urblue" rgba="0.49 0.678 0.8 1"/>
+    <material class="3fg15" name="3fg15_grey" rgba="0.6 0.6 0.62 1"/>
+    <material class="3fg15" name="3fg15_finger" rgba="0.25 0.25 0.28 1"/>
+
+    <mesh file="base_0.obj"/>
+    <mesh file="base_1.obj"/>
+    <mesh file="shoulder_0.obj"/>
+    <mesh file="shoulder_1.obj"/>
+    <mesh file="shoulder_2.obj"/>
+    <mesh file="upperarm_0.obj"/>
+    <mesh file="upperarm_1.obj"/>
+    <mesh file="upperarm_2.obj"/>
+    <mesh file="upperarm_3.obj"/>
+    <mesh file="forearm_0.obj"/>
+    <mesh file="forearm_1.obj"/>
+    <mesh file="forearm_2.obj"/>
+    <mesh file="forearm_3.obj"/>
+    <mesh file="wrist1_0.obj"/>
+    <mesh file="wrist1_1.obj"/>
+    <mesh file="wrist1_2.obj"/>
+    <mesh file="wrist2_0.obj"/>
+    <mesh file="wrist2_1.obj"/>
+    <mesh file="wrist2_2.obj"/>
+    <mesh file="wrist3.obj"/>
+
+    <!-- 3FG15 meshes are authored in millimetres -> scale 0.001 (as in the URDF) -->
+    <mesh name="3fg15_base_mesh"   file="base_linkg-v1.stl"   scale="0.001 0.001 0.001"/>
+    <!-- Base COLLISION geometry: a 36-part convex decomposition of
+         base_linkg-v1.stl (CoACD, threshold 0.08, resolution 800).  Measured:
+         the parts total 557.7 cm^3 = 1.127x the true mesh (494.7 cm^3), versus
+         1.526x for the single convex hull and 2.290x for the r=56 mm cylinder
+         this replaces.  The decomposition preserves the mesh's narrow waist
+         (r = 35.5 mm over y = -80..-20 mm) that both the hull and the cylinder
+         fill in.  Same millimetre units + scale as the source STL. -->
+    <mesh name="3fg15_base_col_0" file="3fg15_base_col_0.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_1" file="3fg15_base_col_1.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_2" file="3fg15_base_col_2.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_3" file="3fg15_base_col_3.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_4" file="3fg15_base_col_4.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_5" file="3fg15_base_col_5.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_6" file="3fg15_base_col_6.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_7" file="3fg15_base_col_7.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_8" file="3fg15_base_col_8.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_9" file="3fg15_base_col_9.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_10" file="3fg15_base_col_10.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_11" file="3fg15_base_col_11.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_12" file="3fg15_base_col_12.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_13" file="3fg15_base_col_13.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_14" file="3fg15_base_col_14.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_15" file="3fg15_base_col_15.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_16" file="3fg15_base_col_16.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_17" file="3fg15_base_col_17.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_18" file="3fg15_base_col_18.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_19" file="3fg15_base_col_19.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_20" file="3fg15_base_col_20.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_21" file="3fg15_base_col_21.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_22" file="3fg15_base_col_22.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_23" file="3fg15_base_col_23.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_24" file="3fg15_base_col_24.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_25" file="3fg15_base_col_25.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_26" file="3fg15_base_col_26.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_27" file="3fg15_base_col_27.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_28" file="3fg15_base_col_28.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_29" file="3fg15_base_col_29.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_30" file="3fg15_base_col_30.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_31" file="3fg15_base_col_31.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_32" file="3fg15_base_col_32.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_33" file="3fg15_base_col_33.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_34" file="3fg15_base_col_34.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_base_col_35" file="3fg15_base_col_35.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_mesh" file="finger_link1-v1.stl" scale="0.001 0.001 0.001"/>
+    <!-- Finger COLLISION geometry: an 8-part convex decomposition of
+         finger_link1-v1.stl (CoACD, threshold 0.08, seed 0, resolution 2000).
+         MuJoCo collides the CONVEX HULL of a mesh, and the finger is a HOOK:
+         hulling it whole bridges the slim shank (r~8 mm) to the gripping pad
+         (r~67.75 mm) with a 47.7-deg facet, which destroys the grasp (see
+         README).  The parts are authored in the same millimetres as the source
+         STL and carry the same scale, so each collision geom keeps EXACTLY the
+         pos/quat of its visual counterpart - the URDF origin is untouched. -->
+    <mesh name="3fg15_finger_col_0" file="3fg15_finger_col_0.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_1" file="3fg15_finger_col_1.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_2" file="3fg15_finger_col_2.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_3" file="3fg15_finger_col_3.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_4" file="3fg15_finger_col_4.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_5" file="3fg15_finger_col_5.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_6" file="3fg15_finger_col_6.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+    <mesh name="3fg15_finger_col_7" file="3fg15_finger_col_7.stl" scale="0.001 0.001 0.001" maxhullvert="64"/>
+  </asset>
+
+  <worldbody>
+    <light name="spotlight" mode="targetbodycom" target="wrist_2_link" pos="0 -1 2"/>
+    <body name="base" quat="0 0 0 -1" childclass="ur5e">
+      <inertial mass="4.0" pos="0 0 0" diaginertia="0.00443333156 0.00443333156 0.0072"/>
+      <geom mesh="base_0" material="black" class="visual"/>
+      <geom mesh="base_1" material="jointgray" class="visual"/>
+      <body name="shoulder_link" pos="0 0 0.163">
+        <inertial mass="3.7" pos="0 0 0" diaginertia="0.0102675 0.0102675 0.00666"/>
+        <joint name="shoulder_pan_joint" class="size3" axis="0 0 1"/>
+        <geom mesh="shoulder_0" material="urblue" class="visual"/>
+        <geom mesh="shoulder_1" material="black" class="visual"/>
+        <geom mesh="shoulder_2" material="jointgray" class="visual"/>
+        <geom class="collision" size="0.06 0.06" pos="0 0 -0.04"/>
+        <body name="upper_arm_link" pos="0 0.138 0" quat="1 0 1 0">
+          <inertial mass="8.393" pos="0 0 0.2125" diaginertia="0.133886 0.133886 0.0151074"/>
+          <joint name="shoulder_lift_joint" class="size3"/>
+          <geom mesh="upperarm_0" material="linkgray" class="visual"/>
+          <geom mesh="upperarm_1" material="black" class="visual"/>
+          <geom mesh="upperarm_2" material="jointgray" class="visual"/>
+          <geom mesh="upperarm_3" material="urblue" class="visual"/>
+          <geom class="collision" pos="0 -0.04 0" quat="1 1 0 0" size="0.06 0.06"/>
+          <geom class="collision" size="0.05 0.2" pos="0 0 0.2"/>
+          <body name="forearm_link" pos="0 -0.131 0.425">
+            <inertial mass="2.275" pos="0 0 0.196" diaginertia="0.0311796 0.0311796 0.004095"/>
+            <joint name="elbow_joint" class="size3_limited"/>
+            <geom mesh="forearm_0" material="urblue" class="visual"/>
+            <geom mesh="forearm_1" material="linkgray" class="visual"/>
+            <geom mesh="forearm_2" material="black" class="visual"/>
+            <geom mesh="forearm_3" material="jointgray" class="visual"/>
+            <geom class="collision" pos="0 0.08 0" quat="1 1 0 0" size="0.055 0.06"/>
+            <geom class="collision" size="0.038 0.19" pos="0 0 0.2"/>
+            <body name="wrist_1_link" pos="0 0 0.392" quat="1 0 1 0">
+              <inertial mass="1.219" pos="0 0.127 0" diaginertia="0.0025599 0.0025599 0.0021942"/>
+              <joint name="wrist_1_joint" class="size1"/>
+              <geom mesh="wrist1_0" material="black" class="visual"/>
+              <geom mesh="wrist1_1" material="urblue" class="visual"/>
+              <geom mesh="wrist1_2" material="jointgray" class="visual"/>
+              <geom class="collision" pos="0 0.05 0" quat="1 1 0 0" size="0.04 0.07"/>
+              <body name="wrist_2_link" pos="0 0.127 0">
+                <inertial mass="1.219" pos="0 0 0.1" diaginertia="0.0025599 0.0025599 0.0021942"/>
+                <joint name="wrist_2_joint" axis="0 0 1" class="size1"/>
+                <geom mesh="wrist2_0" material="black" class="visual"/>
+                <geom mesh="wrist2_1" material="urblue" class="visual"/>
+                <geom mesh="wrist2_2" material="jointgray" class="visual"/>
+                <geom class="collision" size="0.04 0.06" pos="0 0 0.04"/>
+                <geom class="collision" pos="0 0.02 0.1" quat="1 1 0 0" size="0.04 0.04"/>
+                <body name="wrist_3_link" pos="0 0 0.1">
+                  <inertial mass="0.1889" pos="0 0.0771683 0" quat="1 0 0 1"
+                    diaginertia="0.000132134 9.90863e-05 9.90863e-05"/>
+                  <joint name="wrist_3_joint" class="size1"/>
+                  <geom material="linkgray" mesh="wrist3" class="visual"/>
+                  <geom class="eef_collision" pos="0 0.08 0" quat="1 1 0 0" size="0.04 0.02"/>
+                  <site name="attachment_site" pos="0 0.1 0" quat="-1 1 0 0"/>
+
+                  <!-- ============ 3FG15 gripper, mounted on the flange ============
+                       tool_mount sits exactly on attachment_site (identity fixed
+                       joint, per the URDF's own comment).  -->
+                  <body name="tool_mount" pos="0 0.1 0" quat="-1 1 0 0" childclass="3fg15">
+                    <site name="tool_mount_site" size="0.004" rgba="0 1 0 0.6"/>
+
+                    <!-- URDF joint tool_mount_to_base: xyz 0 0 0, rpy (-pi/2, 0, 0).
+                         Fixed in the URDF -> a plain child body here (no joint).
+                         quat "1 -1 0 0" == rpy(-pi/2,0,0). -->
+                    <body name="base_link" pos="0 0 0" quat="1 -1 0 0">
+                      <inertial pos="8.997033159619101e-05 -0.06165137175583669 -0.00029521500633634354"
+                        mass="1.3906921537195671"
+                        fullinertia="0.0021213963086664156 0.0011320454137721725 0.0020886717327245263
+                                     -6.78905696849479e-06 5.770856076827293e-07 2.2518932557264223e-05"/>
+                      <geom name="3fg15_base_vis" class="3fg15_visual" mesh="3fg15_base_mesh" material="3fg15_grey"/>
+                      <!-- Collision: convex decomposition (see asset comment).  The
+                           r=56 mm cylinder this replaces was justified as avoiding a
+                           hull that "would swallow the space between the fingers" -
+                           that rationale was inverted: base_link's mesh AND its hull
+                           both end at y = -112.05 mm, while the fingers span
+                           y = -111 .. -169.45 mm, so no base collider of any shape
+                           reaches the grasp region.  The cylinder was simply 1.50x
+                           the hull's volume and 2.29x the mesh's. -->
+                      <geom name="3fg15_base_col0" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_0"/>
+                      <geom name="3fg15_base_col1" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_1"/>
+                      <geom name="3fg15_base_col2" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_2"/>
+                      <geom name="3fg15_base_col3" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_3"/>
+                      <geom name="3fg15_base_col4" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_4"/>
+                      <geom name="3fg15_base_col5" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_5"/>
+                      <geom name="3fg15_base_col6" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_6"/>
+                      <geom name="3fg15_base_col7" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_7"/>
+                      <geom name="3fg15_base_col8" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_8"/>
+                      <geom name="3fg15_base_col9" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_9"/>
+                      <geom name="3fg15_base_col10" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_10"/>
+                      <geom name="3fg15_base_col11" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_11"/>
+                      <geom name="3fg15_base_col12" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_12"/>
+                      <geom name="3fg15_base_col13" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_13"/>
+                      <geom name="3fg15_base_col14" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_14"/>
+                      <geom name="3fg15_base_col15" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_15"/>
+                      <geom name="3fg15_base_col16" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_16"/>
+                      <geom name="3fg15_base_col17" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_17"/>
+                      <geom name="3fg15_base_col18" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_18"/>
+                      <geom name="3fg15_base_col19" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_19"/>
+                      <geom name="3fg15_base_col20" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_20"/>
+                      <geom name="3fg15_base_col21" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_21"/>
+                      <geom name="3fg15_base_col22" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_22"/>
+                      <geom name="3fg15_base_col23" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_23"/>
+                      <geom name="3fg15_base_col24" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_24"/>
+                      <geom name="3fg15_base_col25" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_25"/>
+                      <geom name="3fg15_base_col26" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_26"/>
+                      <geom name="3fg15_base_col27" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_27"/>
+                      <geom name="3fg15_base_col28" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_28"/>
+                      <geom name="3fg15_base_col29" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_29"/>
+                      <geom name="3fg15_base_col30" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_30"/>
+                      <geom name="3fg15_base_col31" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_31"/>
+                      <geom name="3fg15_base_col32" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_32"/>
+                      <geom name="3fg15_base_col33" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_33"/>
+                      <geom name="3fg15_base_col34" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_34"/>
+                      <geom name="3fg15_base_col35" class="3fg15_collision" type="mesh" mesh="3fg15_base_col_35"/>
+
+                      <!-- - finger 1 : URDF xyz -0.03 -0.11105 0, rpy (pi/2,0,0) - -->
+                      <body name="finger_link1" pos="-0.03 -0.11105 0" quat="1 1 0 0">
+                        <joint name="base_to_finger1"/>
+                        <inertial pos="-0.02163419004998282 -7.600814087004368e-07 0.019022588768465683"
+                          mass="0.03495026090159447"
+                          fullinertia="1.4525690830974715e-05 2.8733365581740523e-05 1.7763245009482157e-05
+                                       5.591264849324797e-10 1.2254860033397317e-05 -4.107043413236686e-10"/>
+                        <geom name="3fg15_f1_vis" class="3fg15_visual" mesh="3fg15_finger_mesh"
+                          material="3fg15_finger" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col0" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_0" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col1" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_1" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col2" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_2" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col3" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_3" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col4" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_4" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col5" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_5" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col6" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_6" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <geom name="3fg15_f1_col7" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_7" pos="0 0 -0.0056" quat="1 -1 0 0"/>
+                        <site name="fingertip1" pos="-0.0486 0 0.0363"/>
+                      </body>
+
+                      <!-- - finger 2 : URDF xyz 0.015 -0.11105 -0.02598076 - -->
+                      <body name="finger_link2" pos="0.015 -0.11105 -0.02598076" quat="1 1 0 0">
+                        <joint name="base_to_finger2"/>
+                        <inertial pos="0.010816059799648508 -0.018736357952034207 0.01902258876846604"
+                          mass="0.03495026090159447"
+                          fullinertia="2.518304314117945e-05 1.807601327153557e-05 1.7763245009481845e-05
+                                       6.151181786982497e-06 -6.1261150157412636e-06 1.0613779224232124e-05"/>
+                        <!-- mesh rpy (-pi/2, 0, 2.09430471558848) -->
+                        <geom name="3fg15_f2_vis" class="3fg15_visual" mesh="3fg15_finger_mesh"
+                          material="3fg15_finger" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col0" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_0" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col1" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_1" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col2" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_2" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col3" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_3" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col4" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_4" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col5" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_5" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col6" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_6" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <geom name="3fg15_f2_col7" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_7" pos="0 -2.113533308367721e-09 -0.0056"
+                          quat="0.35358106542608708 -0.35358106542608708 -0.61235645678979589 0.61235645678979589"/>
+                        <site name="fingertip2" pos="0.0243 -0.0421 0.0363"/>
+                      </body>
+
+                      <!-- - finger 3 : URDF xyz 0.015 -0.11105 0.02598076 - -->
+                      <body name="finger_link3" pos="0.015 -0.11105 0.02598076" quat="1 1 0 0">
+                        <joint name="base_to_finger3"/>
+                        <inertial pos="0.010816305049208505 0.018736216373061606 0.01902258876846604"
+                          mass="0.03495026090159447"
+                          fullinertia="2.5181049185463308e-05 1.8078007227251714e-05 1.7763245009481805e-05
+                                       -6.152333256861104e-06 -6.127711082816928e-06 -1.0612857838129862e-05"/>
+                        <!-- mesh rpy (-pi/2, 0, -2.0943880718244996) -->
+                        <geom name="3fg15_f3_vis" class="3fg15_visual" mesh="3fg15_finger_mesh"
+                          material="3fg15_finger" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col0" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_0" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col1" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_1" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col2" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_2" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col3" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_3" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col4" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_4" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col5" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_5" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col6" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_6" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <geom name="3fg15_f3_col7" class="3fg15_collision" type="mesh"
+                          mesh="3fg15_finger_col_7" pos="0 2.113532997505274e-09 -0.0056"
+                          quat="0.35355554325432759 -0.35355554325432764 0.61237119285131081 -0.6123711928513107"/>
+                        <site name="fingertip3" pos="0.0243 0.0421 0.0363"/>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- The three fingers are mechanically coupled on the real 3FG15.  The URDF
+       expresses this with <mimic joint="base_to_finger1" multiplier="1" offset="0">
+       on fingers 2 and 3.  MuJoCo has no mimic, so we use equality constraints:
+       polycoef = (a0 a1 a2 a3 a4) enforces
+         joint1 = a0 + a1*y + a2*y^2 + ...   with y = joint2
+       so "0 1 0 0 0" is exactly multiplier=+1, offset=0. -->
+  <equality>
+    <joint name="finger2_mimic" joint1="base_to_finger2" joint2="base_to_finger1" polycoef="0 1 0 0 0"/>
+    <joint name="finger3_mimic" joint1="base_to_finger3" joint2="base_to_finger1" polycoef="0 1 0 0 0"/>
+  </equality>
+
+  <!-- NO finger-finger <exclude>.  An earlier revision excluded these pairs,
+       reasoning that the fingers' collision hulls "would fight the equality
+       constraints near full closure".  That was an artefact of hulling each
+       finger whole; with the real (decomposed) geometry the fingers never come
+       near each other.  Measured, over the full closing sweep q1 = 0 -> -2.792527:
+         - true mesh-to-mesh clearance never drops below 3.06 mm (8.0 mm for most
+           of the sweep; 3.06 mm only at hard closure);
+         - with the exclusion removed, peak finger-finger contact force is
+           0.000 N, q1 still reaches the -2.792527 limit, and the mimic residual
+           is unchanged (1.6e-2 rad transient during the ramp, identical either way).
+       The exclusion was therefore inert; it is dropped so that genuine
+       finger-finger interpenetration cannot be silently hidden. -->
+
+  <actuator>
+    <general class="size3" name="shoulder_pan" joint="shoulder_pan_joint"/>
+    <general class="size3" name="shoulder_lift" joint="shoulder_lift_joint"/>
+    <general class="size3_limited" name="elbow" joint="elbow_joint"/>
+    <general class="size1" name="wrist_1" joint="wrist_1_joint"/>
+    <general class="size1" name="wrist_2" joint="wrist_2_joint"/>
+    <general class="size1" name="wrist_3" joint="wrist_3_joint"/>
+    <!-- One actuator for the whole gripper: 0 = open, -2.792527 = closed.
+         URDF effort limit is 20 N.m -> forcerange +-20. -->
+    <position class="3fg15" name="gripper" joint="base_to_finger1"
+      kp="20" kv="1" ctrlrange="-2.792527 0" forcerange="-20 20"/>
+  </actuator>
+
+  <keyframe>
+    <!-- nq = 6 arm + 3 gripper ; nu = 6 arm + 1 gripper. Gripper starts OPEN. -->
+    <key name="home" qpos="-1.5708 -1.5708 1.5708 -1.5708 -1.5708 0 0 0 0"
+      ctrl="-1.5708 -1.5708 1.5708 -1.5708 -1.5708 0 0"/>
+  </keyframe>
+</mujoco>
