@@ -23,6 +23,8 @@ driver. Full conventions and measured numbers: `ur5e_3fg15_mjcf/README.md`
 - The finger coupling (URDF `<mimic>`) is a **soft equality constraint** in
   MuJoCo. `qpos[finger1] + mj_forward` does NOT move fingers 2/3 (up to
   ~96 mm tip error). Step the sim, or write all three `qpos`.
+- Smooth finger motion = `sim/gripper_motion.py` (quintic `ctrl` ramp +
+  stepping); never `qpos + mj_forward`.
 - Real-gripper commands are in **pendant inner-circle diameter (mm)**;
   `sim/grip_width.py: diameter_to_q1()` converts (grip 40 → −2.6210 rad,
   release 60 → −2.2812; grip 30 clamps to the −2.7925 limit ≈ 31 mm).

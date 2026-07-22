@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .claude/
 sim/*.png
+sim/*.gif

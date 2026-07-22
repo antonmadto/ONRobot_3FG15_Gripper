@@ -66,6 +66,34 @@ and 3 (tip error up to ~96 mm). Either **step the sim** with `ctrl[6]` set, or
 write all three finger `qpos` yourself. Details:
 [ur5e_3fg15_mjcf/README.md](ur5e_3fg15_mjcf/README.md).
 
+### Smooth finger motion (animation)
+
+`render_grip.py` jumps straight to the settled pose. For motion that looks
+physical, `sim/gripper_motion.py` ramps the gripper `ctrl` target along a
+quintic S-curve and steps the sim, so a raw bang-bang command doesn't snap the
+`kp=20` servo:
+
+```bash
+python sim/render_grip.py --grip 40 --animate      # writes grip40mm_anim.gif
+```
+
+```python
+import mujoco
+from sim.gripper_motion import move_gripper, move_to_diameter
+
+model = mujoco.MjModel.from_xml_path("ur5e_3fg15_mjcf/scene.xml")
+data = mujoco.MjData(model)
+mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+
+move_gripper(model, data, -2.6210)     # smooth close to q1 = -2.6210 rad
+move_to_diameter(model, data, 60)      # ...then open to a 60 mm pendant diameter
+```
+
+Both ramp `ctrl` and step the sim (never `qpos` + `mj_forward`), and take
+`on_frame`/`duration`/`settle` for rendering and timing. The interactive viewer
+(`python -m mujoco.viewer --mjcf=ur5e_3fg15_mjcf/scene.xml`) likewise shows
+physically smooth motion when you drag the gripper control.
+
 ## Real robot ↔ sim sync (`grip 30`, `grip 40`, `release 60`)
 
 The real gripper is commanded in **pendant inner-circle diameter (mm)**; the
