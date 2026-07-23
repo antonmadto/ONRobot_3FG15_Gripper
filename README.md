@@ -146,6 +146,27 @@ Two hard-won pendant gotchas, so you don't rediscover them:
   force-stops after a timeout as a fallback).
 - The robot must be in **Remote Control** mode for Dashboard `load`/`play`.
 
+### Reading feedback (did the grip actually grab something?)
+
+The 3FG15 has **no force sensor** — grip force is a setpoint (10–240 N in
+the grip node), never a measurement. But the URCap does expose the measured
+finger diameter (`tfg_Diameter`) and two booleans (`tfg_Grip_detected`,
+`tfg_Force_Grip_detected` = target force reached), which together make a
+solid automatic grasp-success signal. They're program-scope-only like
+everything `tfg_*`, so [real_robot/gripper_feedback.py](real_robot/gripper_feedback.py)
+gets them out the same way: a `read_gripper.urp` wrapper on the pendant sends
+them to a TCP listener on your PC (pendant setup in the docstring — three
+lines of URScript, no motion, no gripper action).
+
+```python
+from gripper import grip
+from gripper_feedback import read_gripper_state
+grip(40)
+fb = read_gripper_state()   # {'diameter_mm': 39.4, 'grip_detected': True, ...}
+if not fb["grip_detected"]:
+    print("air grip — nothing between the fingers")
+```
+
 ## Using the URDF elsewhere (ROS, Isaac, Drake, …)
 
 `3fg15ros2.urdf` + `meshes/` is self-contained. Attach `tool_mount` to your
